@@ -1,3 +1,30 @@
+<!-- portfolio-language-guide -->
+# hotel-management-system
+
+**English** · [Deutsch](#deutsch) · [Français](#français)
+
+Hotel operations covering rooms, guests, bookings and payments. · TypeScript
+
+<details>
+<summary>Deutsch</summary>
+
+## Deutsch
+
+Hotelverwaltung mit Zimmern, Gästen, Buchungen und Zahlungen. · TypeScript
+
+</details>
+
+<details>
+<summary>Français</summary>
+
+## Français
+
+Gestion hôtelière des chambres, clients, réservations et paiements. · TypeScript
+
+</details>
+
+---
+
 # Hotel Management System
 
 A full-stack hotel operations application organized around guests, rooms, bookings, payments, staff, and dashboard reporting.
