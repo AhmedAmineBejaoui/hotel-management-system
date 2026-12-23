@@ -1,0 +1,20 @@
+name: Focused security checks
+on:
+  push:
+    branches: [main, 'dadou-security/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/security-config.test.mjs tests/api-log-privacy.test.mjs

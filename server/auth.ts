@@ -9,6 +9,7 @@ import { storage } from "./storage";
 import { User as SelectUser } from "@shared/schema";
 import connectPg from "connect-pg-simple";
 import pg from 'pg';
+import { publicUser, requireSessionSecret, sessionDatabaseConfig } from "./security-config";
 
 declare global {
   namespace Express {
@@ -33,70 +34,17 @@ async function comparePasswords(supplied: string, stored: string) {
 
 const PostgresSessionStore = connectPg(session);
 
-// Configurations pour la connexion DB
-const dbUrl = process.env.DATABASE_URL;
-if (!dbUrl) {
-  throw new Error("DATABASE_URL is required. Set it before starting the application.");
-}
+const sessionSecret = requireSessionSecret(process.env.SESSION_SECRET);
+const pgPool = new pg.Pool(sessionDatabaseConfig(process.env.DATABASE_URL));
 
-const sessionSecret = process.env.SESSION_SECRET;
-if (!sessionSecret) {
-  throw new Error("SESSION_SECRET is required. Set it before starting the application.");
-}
-
-// Extraction des paramètres de connexion
-let user, password, host, port, database;
-try {
-  const url = new URL(dbUrl);
-  const userParts = url.username && url.password ? 
-    [url.username, url.password] : 
-    (url.username ? [url.username, ''] : ['postgres', 'postgres']);
-  
-  user = decodeURIComponent(userParts[0]);
-  password = decodeURIComponent(userParts[1] || '');
-  host = url.hostname;
-  port = parseInt(url.port || '5432');
-  database = url.pathname.substring(1);
-  
-  console.log(`Configuration DB: connexion à ${host}:${port}/${database} en tant que ${user}`);
-} catch (error: any) {
-  console.error(`Erreur lors de l'analyse de l'URL de la base de données: ${error.message}`);
-  throw new Error('URL de base de données invalide: ' + error.message);
-}
-
-// Détection du type de base de données
-const isLocalDatabase = host === 'localhost' || host === '127.0.0.1';
-console.log(`Connexion à une base de données ${isLocalDatabase ? 'locale' : 'distante'}`);
-
-// Configuration du pool
-const pgPool = new pg.Pool({
-  user,
-  password,
-  host,
-  port,
-  database,
-  ssl: isLocalDatabase ? false : { rejectUnauthorized: false }
-});
-
-pgPool.on('error', (err) => {
-  console.error(`Erreur de connexion PostgreSQL pour les sessions: ${err.message}`);
-  setTimeout(() => {
-    console.log('Tentative de reconnexion à PostgreSQL...');
-    pgPool.connect();
-  }, 5000);
+pgPool.on("error", () => {
+  // The pool handles idle connection cleanup; avoid logging connection details.
+  console.error("PostgreSQL session pool error");
 });
 
 function log(message: string, context: string) {
     const timestamp = new Date().toISOString();
     console.log(`[${timestamp}] [${context}] ${message}`);
-}
-
-function requireSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("SESSION_SECRET must contain at least 32 characters");
-  }
-  return secret;
 }
 
 export function setupAuth(app: Express) {
@@ -136,23 +84,23 @@ export function setupAuth(app: Express) {
                     
                     // Vérification de l'existence de l'utilisateur
                     if (!user) {
-                        log(`Tentative de connexion avec un utilisateur inexistant: ${username}`, 'auth');
+                        log('Tentative de connexion refusée', 'auth');
                         return done(null, false);
                     }
                     
                     // Vérification du mot de passe
                     const isPasswordValid = await comparePasswords(password, user.password);
                     if (!isPasswordValid) {
-                        log(`Mot de passe incorrect pour l'utilisateur: ${username}`, 'auth');
+                        log('Tentative de connexion refusée', 'auth');
                         return done(null, false);
                     }
                     
                     // Authentification réussie
-                    log(`Authentification réussie pour: ${username}`, 'auth');
+                    log('Authentification réussie', 'auth');
                     return done(null, user);
                 } catch (error: any) {
                     // Gestion des erreurs
-                    log(`Erreur lors de l'authentification: ${error.message}`, 'auth');
+                    log("Erreur lors de l'authentification", 'auth');
                     return done(error);
                 }
             }),
@@ -192,16 +140,15 @@ export function setupAuth(app: Express) {
                 // Connecter l'utilisateur
                 req.login(user, (err) => {
                     if (err) {
-                        log(`Erreur de connexion après inscription: ${err.message}`, 'auth');
+                        log("Erreur de connexion après inscription", 'auth');
                         return next(err);
                     }
                     
                     // Retourner l'utilisateur créé sans le mot de passe
-                    const { password, ...userWithoutPassword } = user;
-                    res.status(201).json(userWithoutPassword);
+                    res.status(201).json(publicUser(user));
                 });
             } catch (error: any) {
-                log(`Erreur lors de l'inscription: ${error.message}`, 'auth');
+                log("Erreur lors de l'inscription", 'auth');
                 next(error);
             }
         });
@@ -218,7 +165,7 @@ export function setupAuth(app: Express) {
                 // Utiliser passport pour l'authentification
                 passport.authenticate('local', (err: any, user: Express.User | false, info: any) => {
                     if (err) {
-                        log(`Erreur d'authentification: ${err.message}`, 'auth');
+                        log("Erreur d'authentification", 'auth');
                         return next(err);
                     }
                     
@@ -231,17 +178,16 @@ export function setupAuth(app: Express) {
                     // Connecter l'utilisateur
                     req.login(user, (loginErr) => {
                         if (loginErr) {
-                            log(`Erreur de connexion: ${loginErr.message}`, 'auth');
+                            log("Erreur de connexion", 'auth');
                             return next(loginErr);
                         }
                         
                         // Retourner l'utilisateur sans le mot de passe
-                        const { password, ...userWithoutPassword } = user;
-                        return res.status(200).json(userWithoutPassword);
+                        return res.status(200).json(publicUser(user));
                     });
                 })(req, res, next);
             } catch (error: any) {
-                log(`Erreur lors de la connexion: ${error.message}`, 'auth');
+                log("Erreur lors de la connexion", 'auth');
                 next(error);
             }
         });
@@ -255,7 +201,7 @@ export function setupAuth(app: Express) {
     
         app.get("/api/user", (req, res) => {
             if (!req.isAuthenticated()) return res.sendStatus(401);
-            res.json(req.user);
+            res.json(publicUser(req.user));
         });
     }
 
