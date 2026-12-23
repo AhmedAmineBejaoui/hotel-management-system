@@ -73,7 +73,7 @@ Build the client application with:
 npm run build
 ```
 
-Keep real credentials in your local environment or secret store. Do not commit populated `.env` files.
+Keep real credentials in your local environment or secret store. Do not commit populated `.env` files. Use an explicit PostgreSQL username and database, an independently generated session secret of at least 32 characters, and a trusted TLS certificate for a remote session database. Run `node --test tests/*.test.mjs` with Node.js 22.18+ to check the security regressions without a database.
 
 ## Repository layout
 

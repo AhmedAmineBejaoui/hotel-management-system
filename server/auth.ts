@@ -9,6 +9,7 @@ import { storage } from "./storage";
 import { User as SelectUser } from "@shared/schema";
 import connectPg from "connect-pg-simple";
 import pg from 'pg';
+import { publicUser, requireSessionSecret, sessionDatabaseConfig } from "./security-config";
 
 declare global {
   namespace Express {
@@ -33,70 +34,17 @@ async function comparePasswords(supplied: string, stored: string) {
 
 const PostgresSessionStore = connectPg(session);
 
-// Configurations pour la connexion DB
-const dbUrl = process.env.DATABASE_URL;
-if (!dbUrl) {
-  throw new Error("DATABASE_URL is required. Set it before starting the application.");
-}
+const sessionSecret = requireSessionSecret(process.env.SESSION_SECRET);
+const pgPool = new pg.Pool(sessionDatabaseConfig(process.env.DATABASE_URL));
 
-const sessionSecret = process.env.SESSION_SECRET;
-if (!sessionSecret) {
-  throw new Error("SESSION_SECRET is required. Set it before starting the application.");
-}
-
-// Extraction des paramètres de connexion
-let user, password, host, port, database;
-try {
-  const url = new URL(dbUrl);
-  const userParts = url.username && url.password ? 
-    [url.username, url.password] : 
-    (url.username ? [url.username, ''] : ['postgres', 'postgres']);
-  
-  user = decodeURIComponent(userParts[0]);
-  password = decodeURIComponent(userParts[1] || '');
-  host = url.hostname;
-  port = parseInt(url.port || '5432');
-  database = url.pathname.substring(1);
-  
-  console.log(`Configuration DB: connexion à ${host}:${port}/${database} en tant que ${user}`);
-} catch (error: any) {
-  console.error(`Erreur lors de l'analyse de l'URL de la base de données: ${error.message}`);
-  throw new Error('URL de base de données invalide: ' + error.message);
-}
-
-// Détection du type de base de données
-const isLocalDatabase = host === 'localhost' || host === '127.0.0.1';
-console.log(`Connexion à une base de données ${isLocalDatabase ? 'locale' : 'distante'}`);
-
-// Configuration du pool
-const pgPool = new pg.Pool({
-  user,
-  password,
-  host,
-  port,
-  database,
-  ssl: isLocalDatabase ? false : { rejectUnauthorized: false }
-});
-
-pgPool.on('error', (err) => {
-  console.error(`Erreur de connexion PostgreSQL pour les sessions: ${err.message}`);
-  setTimeout(() => {
-    console.log('Tentative de reconnexion à PostgreSQL...');
-    pgPool.connect();
-  }, 5000);
+pgPool.on("error", () => {
+  // The pool handles idle connection cleanup; avoid logging connection details.
+  console.error("PostgreSQL session pool error");
 });
 
 function log(message: string, context: string) {
     const timestamp = new Date().toISOString();
     console.log(`[${timestamp}] [${context}] ${message}`);
-}
-
-function requireSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("SESSION_SECRET must contain at least 32 characters");
-  }
-  return secret;
 }
 
 export function setupAuth(app: Express) {
@@ -197,8 +145,7 @@ export function setupAuth(app: Express) {
                     }
                     
                     // Retourner l'utilisateur créé sans le mot de passe
-                    const { password, ...userWithoutPassword } = user;
-                    res.status(201).json(userWithoutPassword);
+                    res.status(201).json(publicUser(user));
                 });
             } catch (error: any) {
                 log(`Erreur lors de l'inscription: ${error.message}`, 'auth');
@@ -236,8 +183,7 @@ export function setupAuth(app: Express) {
                         }
                         
                         // Retourner l'utilisateur sans le mot de passe
-                        const { password, ...userWithoutPassword } = user;
-                        return res.status(200).json(userWithoutPassword);
+                        return res.status(200).json(publicUser(user));
                     });
                 })(req, res, next);
             } catch (error: any) {
@@ -255,7 +201,7 @@ export function setupAuth(app: Express) {
     
         app.get("/api/user", (req, res) => {
             if (!req.isAuthenticated()) return res.sendStatus(401);
-            res.json(req.user);
+            res.json(publicUser(req.user));
         });
     }
 

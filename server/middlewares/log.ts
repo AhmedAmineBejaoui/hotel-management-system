@@ -33,7 +33,7 @@ export const logRequest = (req: Request, res: Response, next: NextFunction) => {
   // Log request details
   const requestInfo = {
     method: req.method,
-    url: req.originalUrl,
+    path: req.path,
     ip: req.ip,
     userAgent: req.get('User-Agent')
   };
