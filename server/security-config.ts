@@ -36,3 +36,14 @@ export function sessionDatabaseConfig(connectionString: string | undefined) {
     throw new Error("DATABASE_URL must be a valid PostgreSQL URL with an explicit user and database");
   }
 }
+
+// Authentication is a prerequisite for business endpoints, not a role check.
+import type { Request, Response, NextFunction } from "express";
+
+export function requireBusinessSession(req: Request, res: Response, next: NextFunction) {
+  if (typeof req.isAuthenticated !== "function" || !req.isAuthenticated()) {
+    res.status(401).json({ message: "Authentication required" });
+    return;
+  }
+  next();
+}

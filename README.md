@@ -82,3 +82,9 @@ Keep real credentials in your local environment or secret store. Do not commit p
 - `shared/` — database schema and shared types
 
 This is a portfolio application. Review its implementation and configuration before using it with real hotel or guest data.
+
+## Security regression checks
+
+Run `node --test tests/security-config.test.mjs tests/api-log-privacy.test.mjs` on Node.js 24. These focused tests exercise configuration and authentication guard behavior without credentials, a database, or dependency installation.
+
+All hotel business API routers require an authenticated session. Registration is still open and the application has no role- or property-level authorization; this alone does not make the application safe for real hotel records. The focused checks are not a complete application build or database integration test.

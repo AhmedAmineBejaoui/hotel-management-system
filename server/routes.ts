@@ -9,6 +9,7 @@ import { bookingRoutes } from "./handlers/bookings";
 import { paymentRoutes } from "./handlers/payments";
 import { statisticsRoutes } from "./handlers/statistics";
 import { setupAuth } from "./auth";
+import { requireBusinessSession } from "./security-config";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Add logging middleware
@@ -16,6 +17,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Configure authentication
   setupAuth(app);
+
+  // Authentication endpoints are registered above; protect all business routers below.
+  app.use("/api", requireBusinessSession);
 
   // Register API routes
   app.use("/api", guestRoutes);

@@ -84,23 +84,23 @@ export function setupAuth(app: Express) {
                     
                     // Vérification de l'existence de l'utilisateur
                     if (!user) {
-                        log(`Tentative de connexion avec un utilisateur inexistant: ${username}`, 'auth');
+                        log('Tentative de connexion refusée', 'auth');
                         return done(null, false);
                     }
                     
                     // Vérification du mot de passe
                     const isPasswordValid = await comparePasswords(password, user.password);
                     if (!isPasswordValid) {
-                        log(`Mot de passe incorrect pour l'utilisateur: ${username}`, 'auth');
+                        log('Tentative de connexion refusée', 'auth');
                         return done(null, false);
                     }
                     
                     // Authentification réussie
-                    log(`Authentification réussie pour: ${username}`, 'auth');
+                    log('Authentification réussie', 'auth');
                     return done(null, user);
                 } catch (error: any) {
                     // Gestion des erreurs
-                    log(`Erreur lors de l'authentification: ${error.message}`, 'auth');
+                    log("Erreur lors de l'authentification", 'auth');
                     return done(error);
                 }
             }),
@@ -140,7 +140,7 @@ export function setupAuth(app: Express) {
                 // Connecter l'utilisateur
                 req.login(user, (err) => {
                     if (err) {
-                        log(`Erreur de connexion après inscription: ${err.message}`, 'auth');
+                        log("Erreur de connexion après inscription", 'auth');
                         return next(err);
                     }
                     
@@ -148,7 +148,7 @@ export function setupAuth(app: Express) {
                     res.status(201).json(publicUser(user));
                 });
             } catch (error: any) {
-                log(`Erreur lors de l'inscription: ${error.message}`, 'auth');
+                log("Erreur lors de l'inscription", 'auth');
                 next(error);
             }
         });
@@ -165,7 +165,7 @@ export function setupAuth(app: Express) {
                 // Utiliser passport pour l'authentification
                 passport.authenticate('local', (err: any, user: Express.User | false, info: any) => {
                     if (err) {
-                        log(`Erreur d'authentification: ${err.message}`, 'auth');
+                        log("Erreur d'authentification", 'auth');
                         return next(err);
                     }
                     
@@ -178,7 +178,7 @@ export function setupAuth(app: Express) {
                     // Connecter l'utilisateur
                     req.login(user, (loginErr) => {
                         if (loginErr) {
-                            log(`Erreur de connexion: ${loginErr.message}`, 'auth');
+                            log("Erreur de connexion", 'auth');
                             return next(loginErr);
                         }
                         
@@ -187,7 +187,7 @@ export function setupAuth(app: Express) {
                     });
                 })(req, res, next);
             } catch (error: any) {
-                log(`Erreur lors de la connexion: ${error.message}`, 'auth');
+                log("Erreur lors de la connexion", 'auth');
                 next(error);
             }
         });

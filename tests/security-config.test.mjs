@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { publicUser, requireSessionSecret, sessionDatabaseConfig } from "../server/security-config.ts";
+import { publicUser, requireSessionSecret, sessionDatabaseConfig, requireBusinessSession } from "../server/security-config.ts";
 
 const db = readFileSync(new URL("../server/db.ts", import.meta.url), "utf8");
 const auth = readFileSync(new URL("../server/auth.ts", import.meta.url), "utf8");
@@ -64,4 +64,40 @@ test("public profile explicitly excludes password and future sensitive fields", 
 test("structured HTTP request logging omits query-string values", () => {
   assert.match(middleware, /path: req\.path/);
   assert.doesNotMatch(middleware, /req\.(?:originalUrl|url|query)\b/);
+});
+
+const routes = readFileSync(new URL("../server/routes.ts", import.meta.url), "utf8");
+
+test("business-session guard denies unauthenticated requests without entering handlers", () => {
+  for (const req of [{}, { isAuthenticated: () => false }]) {
+    let status, body, called = 0;
+    const res = { status(code) { status = code; return this; }, json(value) { body = value; } };
+    requireBusinessSession(req, res, () => called++);
+    assert.equal(status, 401);
+    assert.deepEqual(body, { message: "Authentication required" });
+    assert.equal(called, 0);
+  }
+});
+
+test("business-session guard lets authenticated requests continue", () => {
+  let called = 0;
+  requireBusinessSession({ isAuthenticated: () => true }, {
+    status() { assert.fail("must not deny authenticated request"); }
+  }, () => called++);
+  assert.equal(called, 1);
+});
+
+test("all business routers follow the authentication boundary", () => {
+  const setup = routes.indexOf("setupAuth(app)");
+  const guard = routes.indexOf('app.use("/api", requireBusinessSession)');
+  assert.ok(setup >= 0 && guard > setup);
+  for (const router of ["guestRoutes", "roomRoutes", "staffRoutes", "bookingRoutes", "paymentRoutes", "statisticsRoutes"]) {
+    assert.ok(routes.indexOf('app.use("/api", ' + router + ')') > guard, router);
+  }
+});
+
+test("authentication log calls never interpolate submitted usernames or exception text", () => {
+  for (const line of auth.split("\n").filter(line => /\blog\(/.test(line))) {
+    assert.doesNotMatch(line, /\$\{(?:username|(?:error|err|loginErr)\.message)\}/);
+  }
 });
